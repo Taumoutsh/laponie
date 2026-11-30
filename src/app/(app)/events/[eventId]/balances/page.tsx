@@ -18,7 +18,7 @@ export default async function BalancesPage({
   searchParams,
 }: {
   params: Promise<{ eventId: string }>;
-  searchParams: Promise<{ shared?: string; simplify?: string }>;
+  searchParams: Promise<{ shared?: string; simplify?: string; de?: string; a?: string }>;
 }) {
   const { eventId } = await params;
   const sp = await searchParams;
@@ -51,10 +51,55 @@ export default async function BalancesPage({
   const settleLine = (l: (typeof b.lines)[number]) =>
     settleDebtLine.bind(null, eventId, partyKey(accountToParty(l.debtor)), partyKey(accountToParty(l.creditor)), l.giftId, l.remainingCents);
 
+  // Filtres de « Origine des dettes » : qui doit (de) et à qui (a). Une clé qui n'existe plus est ignorée.
+  const debtorKeys = [...new Set(b.lines.map((l) => l.debtor))].sort((x, y) => label(x).localeCompare(label(y), 'fr'));
+  const creditorKeys = [...new Set(b.lines.map((l) => l.creditor))].sort((x, y) => label(x).localeCompare(label(y), 'fr'));
+  const debtorFilter = sp.de && debtorKeys.includes(sp.de) ? sp.de : '';
+  const creditorFilter = sp.a && creditorKeys.includes(sp.a) ? sp.a : '';
+  const shownLines = b.lines.filter((l) => (!debtorFilter || l.debtor === debtorFilter) && (!creditorFilter || l.creditor === creditorFilter));
+  const shownRemaining = shownLines.reduce((acc, l) => acc + l.remainingCents, 0);
+  const linesHref = (patch: { de?: string; a?: string }) => {
+    const p = new URLSearchParams();
+    if (!sharedCouples) p.set('shared', '0');
+    if (!simplify) p.set('simplify', '0');
+    const de = patch.de ?? debtorFilter;
+    const a = patch.a ?? creditorFilter;
+    if (de) p.set('de', de);
+    if (a) p.set('a', a);
+    const str = p.toString();
+    return `${str ? `?${str}` : '?'}#dettes`;
+  };
+  const picker = (name: string, keys: string[], current: string, field: 'de' | 'a') => (
+    <details key={field + current} className="relative">
+      <summary className="btn h-8 cursor-pointer list-none text-[13px] [&::-webkit-details-marker]:hidden">
+        <span className="text-muted">{name} :</span>
+        <span className="max-w-[160px] truncate font-medium">{current ? label(current) : 'tous'}</span>
+        <Icon name="chevronDown" size={12} strokeWidth={2.2} />
+      </summary>
+      <div className="absolute left-0 z-20 mt-1 max-h-72 w-60 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-lg border border-line bg-white p-1 shadow-[0_8px_24px_rgba(15,15,15,.12)]">
+        {['', ...keys].map((k) => (
+          <Link
+            key={k || 'all'}
+            href={linesHref({ [field]: k })}
+            scroll={false}
+            aria-current={current === k ? 'true' : undefined}
+            className={`flex min-h-9 items-center justify-between gap-3 rounded-md px-2.5 py-1.5 text-[13px] hover:bg-line2 ${current === k ? 'font-semibold' : ''}`}
+          >
+            {k ? label(k) : 'Tous'}
+            {current === k ? <Icon name="check" size={14} className="shrink-0 text-pine" /> : null}
+          </Link>
+        ))}
+      </div>
+    </details>
+  );
+
   const toggle = (key: 'shared' | 'simplify', on: boolean) => {
     const p = new URLSearchParams();
     if (key === 'shared' ? !on : !sharedCouples) p.set('shared', '0');
     if (key === 'simplify' ? !on : !simplify) p.set('simplify', '0');
+    // Les comptes changent avec « compte commun » : on ne garde les filtres que pour « simplifier ».
+    if (key === 'simplify' && debtorFilter) p.set('de', debtorFilter);
+    if (key === 'simplify' && creditorFilter) p.set('a', creditorFilter);
     const s = p.toString();
     return s ? `?${s}` : '?';
   };
@@ -197,9 +242,22 @@ export default async function BalancesPage({
 
       {b.lines.length > 0 ? (
         <Section className="mt-9" title="Origine des dettes, cadeau par cadeau">
+          <div id="dettes" className="-mt-1 mb-3 flex scroll-mt-20 flex-wrap items-center gap-2">
+            {picker('Qui doit', debtorKeys, debtorFilter, 'de')}
+            {picker('À qui', creditorKeys, creditorFilter, 'a')}
+            {debtorFilter || creditorFilter ? (
+              <Link href={linesHref({ de: '', a: '' })} scroll={false} className="text-xs font-medium text-pine hover:underline">
+                Réinitialiser
+              </Link>
+            ) : null}
+            <span className="text-xs text-muted tabular sm:ml-auto">
+              {shownLines.length} dette{shownLines.length > 1 ? 's' : ''} · reste {formatEUR(shownRemaining)}
+            </span>
+          </div>
+          {shownLines.length === 0 ? <p className="text-[13px] text-muted">Aucune dette entre ces comptes.</p> : null}
           {/* Mobile : une carte par dette */}
           <ul className="flex flex-col gap-2 md:hidden">
-            {b.lines.map((l, i) => (
+            {shownLines.map((l, i) => (
               <li key={i} className="card px-3.5 py-3 tabular">
                 <div className="flex items-start gap-2">
                   <Link href={`/events/${eventId}/gifts/${l.giftId}`} className="min-w-0 flex-1 font-semibold hover:underline">
@@ -251,7 +309,7 @@ export default async function BalancesPage({
                 <span className="text-right">Reste</span>
                 <span>État</span>
               </div>
-              {b.lines.map((l, i) => (
+              {shownLines.map((l, i) => (
                 <div
                   key={i}
                   className="grid grid-cols-[minmax(140px,1fr)_150px_150px_84px_90px_84px_150px] items-center gap-3 border-t border-line2 px-3 py-2 tabular"
