@@ -4,7 +4,9 @@ import { prisma } from '@/lib/db';
 import { loadEvent } from '@/lib/event-data';
 import { recipientsLabel } from '@/lib/gift-form-data';
 import { giftView } from '@/lib/domain/budget';
-import { accountLabel, accountOfPerson, computeBalances, partyAccounts } from '@/lib/domain/balances';
+import { accountLabel, accountOfPerson, accountToParty, computeBalances, partyAccounts } from '@/lib/domain/balances';
+import { partyKey } from '@/lib/party';
+import { settleDebtLine, settleDebtLinePartial } from '@/app/actions/balances';
 import { centsToInput, formatEUR, sum } from '@/lib/domain/money';
 import { STATUS_LABEL, giftPercent, stepsFor } from '@/lib/domain/status';
 import { STATUS_STYLE, daysUntil, longDate, shortDate } from '@/lib/ui';
@@ -324,6 +326,79 @@ export default async function GiftPage({ params }: { params: Promise<{ eventId: 
               Voir les balances
             </Link>
           </Notice>
+        ) : null}
+        {lines.length > 0 ? (
+          <div className="mt-3">
+            <div className="mb-1.5 text-xs font-semibold text-muted">Remboursements de ce cadeau</div>
+            <ul className="overflow-visible rounded-lg border border-line">
+              {lines.map((l, i) => {
+                const from = partyKey(accountToParty(l.debtor));
+                const to = partyKey(accountToParty(l.creditor));
+                const who = `${accountLabel(dir, l.debtor)} → ${accountLabel(dir, l.creditor)}`;
+                return (
+                  <li key={i} className={`flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5 ${i ? 'border-t border-line2' : ''}`}>
+                    <div className="min-w-[180px] flex-1">
+                      <div className="text-[13px]">
+                        <b className="font-semibold">{accountLabel(dir, l.debtor)}</b> doit{' '}
+                        <b className="font-semibold tabular">{formatEUR(l.amountCents)}</b> à{' '}
+                        <span className="text-credit-text">{accountLabel(dir, l.creditor)}</span>
+                      </div>
+                      <div className="text-xs text-muted tabular">
+                        {l.remainingCents === 0
+                          ? 'Remboursé'
+                          : l.repaidCents
+                            ? `${formatEUR(l.repaidCents)} remboursés · reste ${formatEUR(l.remainingCents)}`
+                            : 'Rien de remboursé pour l’instant'}
+                      </div>
+                    </div>
+                    {l.remainingCents === 0 ? (
+                      <span className="tag bg-[#E3F1E9] text-[#1F6B45]">
+                        <Icon name="check" size={12} strokeWidth={2.6} />
+                        Remboursé
+                      </span>
+                    ) : (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <form action={settleDebtLine.bind(null, eventId, from, to, giftId, l.remainingCents)}>
+                          <ConfirmButton
+                            message={`Noter que ${accountLabel(dir, l.debtor)} a remboursé ${formatEUR(l.remainingCents)} à ${accountLabel(dir, l.creditor)} ?`}
+                            className="btn h-8"
+                          >
+                            <Icon name="check" size={13} strokeWidth={2.4} />
+                            Remboursé ({formatEUR(l.remainingCents)})
+                          </ConfirmButton>
+                        </form>
+                        <details className="group basis-full sm:basis-auto">
+                          <summary className="btn-ghost h-8 cursor-pointer list-none text-[13px] [&::-webkit-details-marker]:hidden">Partiel…</summary>
+                          <div className="mt-2 w-full rounded-lg border border-line bg-soft p-3 sm:w-64">
+                            <ActionForm
+                              action={settleDebtLinePartial.bind(null, eventId, from, to, giftId, l.remainingCents)}
+                              resetOnSuccess
+                              className="flex flex-col gap-2"
+                            >
+                              <label htmlFor={`part-${i}`} className="text-xs text-muted">
+                                Montant remboursé par {who}
+                              </label>
+                              <div className="flex gap-2">
+                                <input
+                                  id={`part-${i}`}
+                                  name="amount"
+                                  inputMode="decimal"
+                                  placeholder={centsToInput(l.remainingCents)}
+                                  className="input min-w-0 flex-1 text-right tabular"
+                                  required
+                                />
+                                <SubmitButton>OK</SubmitButton>
+                              </div>
+                            </ActionForm>
+                          </div>
+                        </details>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
         ) : null}
         {balances.uncovered.find((u) => u.giftId === giftId) ? (
           <Notice tone="warn" className="mt-2.5">

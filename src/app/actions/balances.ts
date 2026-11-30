@@ -77,6 +77,26 @@ export async function settleDebtLine(
   refresh();
 }
 
+/** Remboursement partiel d'une ligne de dette (fiche cadeau). */
+export async function settleDebtLinePartial(
+  eventId: string,
+  fromKey: string,
+  toKey: string,
+  giftId: string,
+  maxCents: number,
+  _prev: ActionState,
+  fd: FormData,
+): Promise<ActionState> {
+  await requireAuth();
+  const cents = money(fd, 'amount');
+  if (cents == null || cents <= 0) return fail('Montant invalide.');
+  if (cents > maxCents) return fail(`Il ne reste que ${(maxCents / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2 })} € à rembourser.`);
+  const err = await createRepayment(eventId, fromKey, toKey, cents, new Date(), optStr(fd, 'note'), giftId);
+  if (err) return fail(err);
+  refresh();
+  return ok();
+}
+
 /** « Marquer comme remboursé » (total ou partiel) depuis un virement proposé. */
 export async function settleTransfer(eventId: string, _prev: ActionState, fd: FormData): Promise<ActionState> {
   await requireAuth();
