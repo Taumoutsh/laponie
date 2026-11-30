@@ -121,6 +121,7 @@ model Gift {
   recipients    GiftRecipient[]
   contributions Contribution[]
   advances      Advance[]
+  repayments    Repayment[]
   logs          GiftLog[]
 
   @@index([eventId])
@@ -183,15 +184,19 @@ model Repayment {
   amountCents  Int
   paidAt       DateTime @default(now())
   note         String?
+  /// Cadeau remboursé, si précisé ; sinon le montant est imputé aux dettes dans l'ordre des cadeaux.
+  giftId       String?
   createdAt    DateTime @default(now())
 
   event      Event   @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  gift       Gift?   @relation(fields: [giftId], references: [id], onDelete: SetNull)
   fromPerson Person? @relation("RepaymentFromPerson", fields: [fromPersonId], references: [id], onDelete: Restrict)
   fromCouple Couple? @relation("RepaymentFromCouple", fields: [fromCoupleId], references: [id], onDelete: Restrict)
   toPerson   Person? @relation("RepaymentToPerson", fields: [toPersonId], references: [id], onDelete: Restrict)
   toCouple   Couple? @relation("RepaymentToCouple", fields: [toCoupleId], references: [id], onDelete: Restrict)
 
   @@index([eventId])
+  @@index([giftId])
 }
 
 /// Historique des modifications d'un cadeau.

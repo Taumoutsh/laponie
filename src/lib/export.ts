@@ -344,9 +344,9 @@ export async function buildWorkbook(view: EventView, opts: ExportOptions): Promi
       [4, 5, 6].forEach((i) => (r.getCell(i).numFmt = EUR));
     }
     s4.addRow([]);
-    headerRow(s4, ['Remboursement enregistré', 'À', 'Date', 'Montant', 'Note', '']);
+    headerRow(s4, ['Remboursement enregistré', 'À', 'Date', 'Montant', 'Note', 'Cadeau']);
     for (const rp of data.repayments) {
-      const r = s4.addRow([dir.partyName(rp.from), dir.partyName(rp.to), rp.paidAt.toISOString().slice(0, 10), rp.amountCents / 100, rp.note ?? '']);
+      const r = s4.addRow([dir.partyName(rp.from), dir.partyName(rp.to), rp.paidAt.toISOString().slice(0, 10), rp.amountCents / 100, rp.note ?? '', rp.giftId ? (giftName.get(rp.giftId) ?? '') : '']);
       r.getCell(4).numFmt = EUR;
     }
   }

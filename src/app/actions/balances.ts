@@ -11,12 +11,24 @@ function refresh() {
   revalidatePath('/', 'layout');
 }
 
-async function createRepayment(eventId: string, fromKey: string, toKey: string, cents: number, paidAt: Date, note: string | null) {
+async function createRepayment(
+  eventId: string,
+  fromKey: string,
+  toKey: string,
+  cents: number,
+  paidAt: Date,
+  note: string | null,
+  giftId: string | null = null,
+) {
   const from = parseParty(fromKey);
   const to = parseParty(toKey);
   if (!from || !to) return 'Choisissez qui rembourse et qui est remboursé.';
   if (fromKey === toKey) return 'Le remboursement doit aller d’un compte à un autre.';
   if (!Number.isFinite(cents) || cents <= 0) return 'Montant invalide.';
+  if (giftId) {
+    const gift = await prisma.gift.findFirst({ where: { id: giftId, eventId }, select: { id: true } });
+    if (!gift) return 'Ce cadeau n’appartient pas à l’événement.';
+  }
   await prisma.repayment.create({
     data: {
       eventId,
@@ -27,6 +39,7 @@ async function createRepayment(eventId: string, fromKey: string, toKey: string, 
       amountCents: cents,
       paidAt,
       note,
+      giftId,
     },
   });
   return null;
@@ -43,10 +56,25 @@ export async function addRepayment(eventId: string, _prev: ActionState, fd: Form
     cents == null ? Number.NaN : cents,
     date(fd, 'paidAt') ?? new Date(),
     optStr(fd, 'note'),
+    optStr(fd, 'giftId'),
   );
   if (err) return fail(err);
   refresh();
   return ok();
+}
+
+/** « Remboursé » sur une ligne de dette : rembourse ce qui reste dû pour ce cadeau. */
+export async function settleDebtLine(
+  eventId: string,
+  fromKey: string,
+  toKey: string,
+  giftId: string,
+  cents: number,
+): Promise<void> {
+  await requireAuth();
+  const err = await createRepayment(eventId, fromKey, toKey, cents, new Date(), null, giftId);
+  if (err) throw new Error(err);
+  refresh();
 }
 
 /** « Marquer comme remboursé » (total ou partiel) depuis un virement proposé. */

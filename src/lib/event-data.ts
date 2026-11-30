@@ -102,6 +102,7 @@ export const loadEvent = cache(async (eventId: string) => {
       amountCents: r.amountCents,
       paidAt: r.paidAt,
       note: r.note,
+      giftId: r.giftId,
     })),
   };
   const dir = carnet.directory;

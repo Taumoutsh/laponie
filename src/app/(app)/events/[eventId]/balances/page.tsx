@@ -1,9 +1,10 @@
 import Link from 'next/link';
 import { loadEvent } from '@/lib/event-data';
-import { accountLabel, computeBalances, type AccountKey } from '@/lib/domain/balances';
+import { accountLabel, accountToParty, computeBalances, type AccountKey } from '@/lib/domain/balances';
 import { centsToInput, formatEUR } from '@/lib/domain/money';
 import { shortDate } from '@/lib/ui';
-import { addRepayment, deleteRepayment, settleTransfer } from '@/app/actions/balances';
+import { addRepayment, deleteRepayment, settleDebtLine, settleTransfer } from '@/app/actions/balances';
+import { partyKey } from '@/lib/party';
 import { ActionForm, SubmitButton } from '@/components/ActionForm';
 import { ConfirmButton } from '@/components/ConfirmButton';
 import { Page } from '@/components/Page';
@@ -39,6 +40,16 @@ export default async function BalancesPage({
     accountKeys.add(sharedCouples && c?.sharedAccount ? 'c:' + c.id : 'p:' + p.personId);
   }
   const accountOptions = [...accountKeys].map((k) => ({ key: k, label: label(k) })).sort((x, y) => x.label.localeCompare(y.label, 'fr'));
+
+  // Cadeaux pour lesquels il reste quelque chose à rembourser (champ « Pour quel cadeau »)
+  const owedByGift = new Map<string, number>();
+  for (const l of b.lines) if (l.remainingCents > 0) owedByGift.set(l.giftId, (owedByGift.get(l.giftId) ?? 0) + l.remainingCents);
+  const giftOptions = data.gifts
+    .filter((g) => owedByGift.has(g.id))
+    .map((g) => ({ id: g.id, label: `${g.name} (reste ${formatEUR(owedByGift.get(g.id)!)})` }))
+    .sort((x, y) => x.label.localeCompare(y.label, 'fr'));
+  const settleLine = (l: (typeof b.lines)[number]) =>
+    settleDebtLine.bind(null, eventId, partyKey(accountToParty(l.debtor)), partyKey(accountToParty(l.creditor)), l.giftId, l.remainingCents);
 
   const toggle = (key: 'shared' | 'simplify', on: boolean) => {
     const p = new URLSearchParams();
@@ -189,38 +200,49 @@ export default async function BalancesPage({
           {/* Mobile : une carte par dette */}
           <ul className="flex flex-col gap-2 md:hidden">
             {b.lines.map((l, i) => (
-              <li key={i}>
-                <Link href={`/events/${eventId}/gifts/${l.giftId}`} className="card row-link block px-3.5 py-3 tabular">
-                  <div className="flex items-start gap-2">
-                    <span className="min-w-0 flex-1 font-semibold">{giftName.get(l.giftId)}</span>
-                    <span className={`tag shrink-0 ${l.remainingCents === 0 ? 'bg-[#E3F1E9] text-[#1F6B45]' : 'bg-debt-bg text-debt-text'}`}>
-                      {l.remainingCents === 0 ? 'Remboursé' : 'En attente'}
-                    </span>
-                  </div>
-                  <div className="mt-1 text-[13px] text-[#5F5E5B]">
-                    {label(l.debtor)} doit à <span className="text-credit-text">{label(l.creditor)}</span>
-                  </div>
-                  <div className="mt-2 grid grid-cols-3 gap-2 text-[13px]">
-                    <span>
-                      <span className="block text-[11px] text-muted">Part</span>
-                      {formatEUR(l.amountCents)}
-                    </span>
-                    <span className="text-[#1F6B45]">
-                      <span className="block text-[11px] text-muted">Remboursé</span>
-                      {l.repaidCents ? formatEUR(l.repaidCents) : '—'}
-                    </span>
-                    <span className="font-semibold">
-                      <span className="block text-[11px] font-normal text-muted">Reste</span>
-                      {formatEUR(l.remainingCents)}
-                    </span>
-                  </div>
-                </Link>
+              <li key={i} className="card px-3.5 py-3 tabular">
+                <div className="flex items-start gap-2">
+                  <Link href={`/events/${eventId}/gifts/${l.giftId}`} className="min-w-0 flex-1 font-semibold hover:underline">
+                    {giftName.get(l.giftId)}
+                  </Link>
+                  <span className={`tag shrink-0 ${l.remainingCents === 0 ? 'bg-[#E3F1E9] text-[#1F6B45]' : 'bg-debt-bg text-debt-text'}`}>
+                    {l.remainingCents === 0 ? 'Remboursé' : 'En attente'}
+                  </span>
+                </div>
+                <div className="mt-1 text-[13px] text-[#5F5E5B]">
+                  {label(l.debtor)} doit à <span className="text-credit-text">{label(l.creditor)}</span>
+                </div>
+                <div className="mt-2 grid grid-cols-3 gap-2 text-[13px]">
+                  <span>
+                    <span className="block text-[11px] text-muted">Part</span>
+                    {formatEUR(l.amountCents)}
+                  </span>
+                  <span className="text-[#1F6B45]">
+                    <span className="block text-[11px] text-muted">Remboursé</span>
+                    {l.repaidCents ? formatEUR(l.repaidCents) : '—'}
+                  </span>
+                  <span className="font-semibold">
+                    <span className="block text-[11px] font-normal text-muted">Reste</span>
+                    {formatEUR(l.remainingCents)}
+                  </span>
+                </div>
+                {l.remainingCents > 0 ? (
+                  <form action={settleLine(l)} className="mt-2.5">
+                    <ConfirmButton
+                      message={`Noter que ${label(l.debtor)} a remboursé ${formatEUR(l.remainingCents)} à ${label(l.creditor)} pour « ${giftName.get(l.giftId)} » ?`}
+                      className="btn h-9 w-full"
+                    >
+                      <Icon name="check" size={14} strokeWidth={2.4} />
+                      Remboursé ({formatEUR(l.remainingCents)})
+                    </ConfirmButton>
+                  </form>
+                ) : null}
               </li>
             ))}
           </ul>
           <div className="hidden md:block">
             <div>
-              <div className="grid grid-cols-[minmax(140px,1fr)_150px_150px_84px_90px_84px_110px] gap-3 px-3 py-2 text-xs font-medium text-muted">
+              <div className="grid grid-cols-[minmax(140px,1fr)_150px_150px_84px_90px_84px_150px] gap-3 px-3 py-2 text-xs font-medium text-muted">
                 <span>Cadeau</span>
                 <span>Avancé par</span>
                 <span>Doit</span>
@@ -230,23 +252,34 @@ export default async function BalancesPage({
                 <span>État</span>
               </div>
               {b.lines.map((l, i) => (
-                <Link
+                <div
                   key={i}
-                  href={`/events/${eventId}/gifts/${l.giftId}`}
-                  className="row-link grid grid-cols-[minmax(140px,1fr)_150px_150px_84px_90px_84px_110px] items-center gap-3 border-t border-line2 px-3 py-2 tabular"
+                  className="grid grid-cols-[minmax(140px,1fr)_150px_150px_84px_90px_84px_150px] items-center gap-3 border-t border-line2 px-3 py-2 tabular"
                 >
-                  <span className="truncate font-medium">{giftName.get(l.giftId)}</span>
+                  <Link href={`/events/${eventId}/gifts/${l.giftId}`} className="truncate font-medium hover:underline">
+                    {giftName.get(l.giftId)}
+                  </Link>
                   <span className="truncate text-credit-text">{label(l.creditor)}</span>
                   <span className="truncate">{label(l.debtor)}</span>
                   <span className="text-right">{formatEUR(l.amountCents)}</span>
                   <span className="text-right text-[#1F6B45]">{l.repaidCents ? formatEUR(l.repaidCents) : '—'}</span>
                   <span className="text-right font-semibold">{formatEUR(l.remainingCents)}</span>
                   <span>
-                    <span className={`tag ${l.remainingCents === 0 ? 'bg-[#E3F1E9] text-[#1F6B45]' : 'bg-debt-bg text-debt-text'}`}>
-                      {l.remainingCents === 0 ? 'Remboursé' : 'En attente'}
-                    </span>
+                    {l.remainingCents === 0 ? (
+                      <span className="tag bg-[#E3F1E9] text-[#1F6B45]">Remboursé</span>
+                    ) : (
+                      <form action={settleLine(l)}>
+                        <ConfirmButton
+                          message={`Noter que ${label(l.debtor)} a remboursé ${formatEUR(l.remainingCents)} à ${label(l.creditor)} pour « ${giftName.get(l.giftId)} » ?`}
+                          className="btn h-7 px-2.5 text-xs"
+                        >
+                          <Icon name="check" size={12} strokeWidth={2.4} />
+                          Marquer remboursé
+                        </ConfirmButton>
+                      </form>
+                    )}
                   </span>
-                </Link>
+                </div>
               ))}
             </div>
           </div>
@@ -268,6 +301,7 @@ export default async function BalancesPage({
                     <b className="font-semibold">{dir.partyName(r.from, true)}</b> a remboursé <b className="font-semibold">{dir.partyName(r.to, true)}</b>
                     <span className="block text-xs text-muted">
                       {shortDate(r.paidAt)}
+                      {r.giftId && giftName.has(r.giftId) ? ` · pour ${giftName.get(r.giftId)}` : ''}
                       {r.note ? ` · ${r.note}` : ''}
                     </span>
                   </span>
@@ -330,6 +364,21 @@ export default async function BalancesPage({
                 </label>
                 <input id="rp-date" name="paidAt" type="date" defaultValue={new Date().toISOString().slice(0, 10)} className="input" />
               </div>
+              {giftOptions.length ? (
+                <div className="flex flex-col gap-1 sm:col-span-2">
+                  <label htmlFor="rp-gift" className="label">
+                    Pour quel cadeau <span className="font-normal text-muted">(facultatif)</span>
+                  </label>
+                  <select id="rp-gift" name="giftId" className="input" defaultValue="">
+                    <option value="">Répartir automatiquement, du plus ancien au plus récent</option>
+                    {giftOptions.map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : null}
               <div className="flex flex-col gap-1 sm:col-span-2">
                 <label htmlFor="rp-note" className="label">
                   Note

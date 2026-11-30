@@ -206,6 +206,36 @@ test('balances sans compte commun : chaque membre du couple a son compte', () =>
   assert.equal(b.accounts.reduce((a, x) => a + x.netCents, 0), 0);
 });
 
+test('remboursement rattaché à un cadeau : imputé à ce cadeau, le surplus aux plus anciens', () => {
+  const withGift = (giftId: string | null, amountCents: number) => {
+    const data = fixture();
+    data.gifts.push(gift({
+      id: 'gants', name: 'Gants', priceCents: 3000, recipientIds: ['paul'], status: 'BOUGHT',
+      contributions: [cc('g1', 'ms', 3000)],
+      advances: [adv('g2', 'claire', 3000)],
+    }));
+    data.repayments.push({ id: 'r2', from: { personId: null, coupleId: 'ms' }, to: { personId: null, coupleId: 'pc' }, amountCents, paidAt: new Date(2026, 10, 20), note: null, giftId });
+    const b = computeBalances(data, { sharedCouples: true });
+    const line = (id: string) => b.lines.find((l) => l.giftId === id && l.debtor === 'c:ms' && l.creditor === 'c:pc')!;
+    return { b, switchLine: line('switch'), gantsLine: line('gants') };
+  };
+  // Sans cadeau précisé : imputé au plus ancien (la Switch)
+  let r = withGift(null, 3000);
+  assert.equal(r.switchLine.repaidCents, 3000);
+  assert.equal(r.gantsLine.repaidCents, 0);
+  // Cadeau précisé : imputé aux gants
+  r = withGift('gants', 3000);
+  assert.equal(r.gantsLine.repaidCents, 3000);
+  assert.equal(r.gantsLine.remainingCents, 0);
+  assert.equal(r.switchLine.repaidCents, 0);
+  // Surplus : 30 € sur les gants, 20 € sur la Switch
+  r = withGift('gants', 5000);
+  assert.equal(r.gantsLine.repaidCents, 3000);
+  assert.equal(r.switchLine.repaidCents, 2000);
+  // Les soldes ne dépendent pas du rattachement
+  assert.deepEqual(withGift('gants', 3000).b.accounts, withGift(null, 3000).b.accounts);
+});
+
 test('avance non couverte et avances multiples', () => {
   const data = fixture();
   data.gifts.push(gift({

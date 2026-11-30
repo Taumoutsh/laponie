@@ -134,8 +134,9 @@ export function computeBalances(data: EventData, opts: BalanceOptions, dir = new
     }
   }
 
-  // Remboursements
+  // Remboursements : ceux qui précisent un cadeau sont mis de côté pour ce cadeau
   const repaidByPair = new Map<string, number>();
+  const repaidByPairGift = new Map<string, number>(); // « débiteur|créancier|cadeau »
   let totalRepaid = 0;
   for (const r of data.repayments) {
     totalRepaid += r.amountCents;
@@ -150,18 +151,31 @@ export function computeBalances(data: EventData, opts: BalanceOptions, dir = new
         add(net, fa.key, v);
         add(net, ta.key, -v);
         add(debt, fa.key + '|' + ta.key, -v);
-        add(repaidByPair, fa.key + '|' + ta.key, v);
+        if (r.giftId) add(repaidByPairGift, fa.key + '|' + ta.key + '|' + r.giftId, v);
+        else add(repaidByPair, fa.key + '|' + ta.key, v);
       });
     });
   }
 
-  // Remboursements imputés aux lignes de dette, dans l'ordre des cadeaux
+  // 1. Remboursements rattachés à un cadeau : imputés à ce cadeau ; le surplus rejoint les autres.
+  for (const line of lines) {
+    const key = line.debtor + '|' + line.creditor + '|' + line.giftId;
+    const available = repaidByPairGift.get(key) ?? 0;
+    const used = Math.min(available, line.remainingCents);
+    line.repaidCents += used;
+    line.remainingCents -= used;
+    repaidByPairGift.set(key, available - used);
+  }
+  for (const [key, left] of repaidByPairGift) {
+    if (left > 0) add(repaidByPair, key.split('|').slice(0, 2).join('|'), left);
+  }
+  // 2. Le reste est imputé aux dettes restantes, dans l'ordre des cadeaux.
   for (const line of lines) {
     const pair = line.debtor + '|' + line.creditor;
     const available = repaidByPair.get(pair) ?? 0;
-    const used = Math.min(available, line.amountCents);
-    line.repaidCents = used;
-    line.remainingCents = line.amountCents - used;
+    const used = Math.min(available, line.remainingCents);
+    line.repaidCents += used;
+    line.remainingCents -= used;
     repaidByPair.set(pair, available - used);
   }
 

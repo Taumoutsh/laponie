@@ -74,6 +74,8 @@ export interface DRepayment {
   amountCents: number;
   paidAt: Date;
   note: string | null;
+  /** Cadeau remboursé, si précisé. */
+  giftId?: string | null;
 }
 
 export interface EventData {
