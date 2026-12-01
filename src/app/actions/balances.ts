@@ -5,7 +5,8 @@ import { prisma } from '@/lib/db';
 import { requireAuth } from '@/lib/auth';
 import { date, fail, money, ok, optStr, str, type ActionState } from '@/lib/forms';
 import { parseParty } from '@/lib/party';
-import { parseMoney } from '@/lib/domain/money';
+import { accountToParty, computeBalances } from '@/lib/domain/balances';
+import { loadEvent } from '@/lib/event-data';
 
 function refresh() {
   revalidatePath('/', 'layout');
@@ -45,9 +46,10 @@ async function createRepayment(
   return null;
 }
 
-/** Saisie libre d'un remboursement. */
+/** Saisie libre d'un remboursement : toujours rattachée à un cadeau. */
 export async function addRepayment(eventId: string, _prev: ActionState, fd: FormData): Promise<ActionState> {
   await requireAuth();
+  if (!optStr(fd, 'giftId')) return fail('Choisissez le cadeau remboursé.');
   const cents = money(fd, 'amount');
   const err = await createRepayment(
     eventId,
@@ -97,22 +99,42 @@ export async function settleDebtLinePartial(
   return ok();
 }
 
-/** « Marquer comme remboursé » (total ou partiel) depuis un virement proposé. */
-export async function settleTransfer(eventId: string, _prev: ActionState, fd: FormData): Promise<ActionState> {
-  await requireAuth();
-  const partial = str(fd, 'partialAmount');
-  const cents = partial ? parseMoney(partial) : Number.parseInt(str(fd, 'amountCents'), 10);
-  const max = Number.parseInt(str(fd, 'amountCents'), 10);
-  if (cents == null || !Number.isFinite(cents) || cents <= 0) return fail('Montant invalide.');
-  if (Number.isFinite(max) && cents > max) return fail('Le montant dépasse ce qui reste dû.');
-  const err = await createRepayment(eventId, str(fd, 'from'), str(fd, 'to'), cents, new Date(), optStr(fd, 'note'));
-  if (err) return fail(err);
-  refresh();
-  return ok();
-}
 
 export async function deleteRepayment(eventId: string, repaymentId: string): Promise<void> {
   await requireAuth();
   await prisma.repayment.deleteMany({ where: { id: repaymentId, eventId } });
+  refresh();
+}
+
+/**
+ * « Tout rembourser » : solde tout ce que ce compte doit à ce créancier,
+ * avec un remboursement par cadeau (montants recalculés au moment du clic).
+ */
+export async function settleAllToCreditor(eventId: string, debtor: string, creditor: string, sharedCouples: boolean): Promise<void> {
+  await requireAuth();
+  const { data, dir } = await loadEvent(eventId);
+  const b = computeBalances(data, { sharedCouples }, dir);
+  const todo = b.lines.filter((l) => l.debtor === debtor && l.creditor === creditor && l.remainingCents > 0);
+  if (todo.length === 0) return;
+  const from = accountToParty(debtor);
+  const to = accountToParty(creditor);
+  const paidAt = new Date();
+  await prisma.$transaction(
+    todo.map((l) =>
+      prisma.repayment.create({
+        data: {
+          eventId,
+          fromPersonId: from.personId,
+          fromCoupleId: from.coupleId,
+          toPersonId: to.personId,
+          toCoupleId: to.coupleId,
+          amountCents: l.remainingCents,
+          paidAt,
+          note: null,
+          giftId: l.giftId,
+        },
+      }),
+    ),
+  );
   refresh();
 }

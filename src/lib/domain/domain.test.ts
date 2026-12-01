@@ -232,8 +232,21 @@ test('remboursement rattaché à un cadeau : imputé à ce cadeau, le surplus au
   r = withGift('gants', 5000);
   assert.equal(r.gantsLine.repaidCents, 3000);
   assert.equal(r.switchLine.repaidCents, 2000);
+  // Dû sans compensation : somme des restes de lignes
+  r = withGift('gants', 3000);
+  assert.equal(r.b.owedCents, r.b.lines.reduce((x, l) => x + l.remainingCents, 0));
+  assert.equal(r.b.owed.find((t) => t.from === 'c:ms' && t.to === 'c:pc')?.amountCents, 8000);
+  assert.equal(r.b.unmatched.length, 0);
   // Les soldes ne dépendent pas du rattachement
   assert.deepEqual(withGift('gants', 3000).b.accounts, withGift(null, 3000).b.accounts);
+});
+
+test('remboursement sans dette correspondante : signalé', () => {
+  const data = fixture();
+  // Inès ne doit rien à Thomas & Camille (compte commun) : ce remboursement ne correspond à aucune dette
+  data.repayments.push({ id: 'rx', from: { personId: 'ines', coupleId: null }, to: { personId: 'thomas', coupleId: null }, amountCents: 1500, paidAt: new Date(2026, 10, 21), note: null });
+  const b = computeBalances(data, { sharedCouples: true });
+  assert.deepEqual(b.unmatched, [{ from: 'p:ines', to: 'c:tc', amountCents: 1500 }]);
 });
 
 test('avance non couverte et avances multiples', () => {

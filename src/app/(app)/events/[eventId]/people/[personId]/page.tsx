@@ -27,8 +27,9 @@ export default async function EventPersonPage({ params }: { params: Promise<{ ev
   const balances = computeBalances(data, opts, dir);
   const myAccount = accountOfPerson(dir, personId, opts);
   const account = balances.accounts.find((a) => a.key === myAccount);
-  const toReceive = balances.simplified.filter((t) => t.to === myAccount);
-  const toPay = balances.simplified.filter((t) => t.from === myAccount);
+  // Sans compensation : on peut à la fois devoir et attendre de l'argent.
+  const toReceive = balances.owed.filter((t) => t.to === myAccount);
+  const toPay = balances.owed.filter((t) => t.from === myAccount);
 
   const received = data.gifts.filter((g) => g.recipientIds.includes(personId));
   const receivedByStatus = STATUSES.map((st) => ({ status: st, gifts: received.filter((g) => g.status === st) })).filter((x) => x.gifts.length);
@@ -185,11 +186,14 @@ export default async function EventPersonPage({ params }: { params: Promise<{ ev
             {formatEUR(account?.netCents ?? 0, { sign: true })}
           </div>
           <div className="mt-2 text-xs text-muted">
-            {toReceive.length
-              ? `À recevoir : ${toReceive.map((t) => `${accountLabel(dir, t.from)} ${formatEUR(t.amountCents)}`).join(' · ')}`
-              : toPay.length
-                ? `À rembourser : ${toPay.map((t) => `${accountLabel(dir, t.to)} ${formatEUR(t.amountCents)}`).join(' · ')}`
-                : 'Rien à rembourser'}
+            {toReceive.length || toPay.length
+              ? [
+                  toReceive.length ? `À recevoir : ${toReceive.map((t) => `${accountLabel(dir, t.from)} ${formatEUR(t.amountCents)}`).join(' · ')}` : '',
+                  toPay.length ? `À rembourser : ${toPay.map((t) => `${accountLabel(dir, t.to)} ${formatEUR(t.amountCents)}`).join(' · ')}` : '',
+                ]
+                  .filter(Boolean)
+                  .join(' — ')
+              : 'Rien à rembourser'}
           </div>
           <div className="mt-1.5 text-xs font-semibold text-pine">Voir les balances →</div>
         </Link>

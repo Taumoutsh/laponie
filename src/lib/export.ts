@@ -331,8 +331,8 @@ export async function buildWorkbook(view: EventView, opts: ExportOptions): Promi
       r.getCell(2).numFmt = EUR;
     }
     s4.addRow([]);
-    headerRow(s4, ['Remboursements à faire (simplifiés)', 'À', 'Montant', '', '', '']);
-    for (const t of b.simplified) {
+    headerRow(s4, ['Remboursements à faire (qui doit)', 'À', 'Montant', '', '', '']);
+    for (const t of b.owed) {
       const r = s4.addRow([accountLabel(dir, t.from), accountLabel(dir, t.to), t.amountCents / 100]);
       r.getCell(3).numFmt = EUR;
     }

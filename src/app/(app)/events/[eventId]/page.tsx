@@ -20,6 +20,7 @@ export default async function EventPage({ params }: { params: Promise<{ eventId:
   const { eventId } = await params;
   const { event, data, dir, stats, eventStats: ev, groups } = await loadEvent(eventId);
   const balances = computeBalances(data, { sharedCouples: true }, dir);
+  const openRepayments = balances.lines.filter((l) => l.remainingCents > 0).length;
   const coupleCount = data.couples.filter((c) => stats.has(c.personAId) || stats.has(c.personBId)).length;
   const familyCount = groups.filter((g) => g.familyId).length;
   const wrapped = ev.distribution.WRAPPED;
@@ -100,9 +101,9 @@ export default async function EventPage({ params }: { params: Promise<{ eventId:
         />
         <StatCard
           label="À rembourser"
-          value={formatEUR(balances.simplifiedCents)}
-          hint={balances.simplified.length ? `${balances.simplified.length} remboursement${balances.simplified.length > 1 ? 's' : ''} en attente` : 'Tout est soldé'}
-          hintClass={balances.simplified.length ? 'font-medium text-debt-text' : 'text-muted'}
+          value={formatEUR(balances.owedCents)}
+          hint={openRepayments ? `${openRepayments} participation${openRepayments > 1 ? 's' : ''} à rembourser` : 'Tout est soldé'}
+          hintClass={openRepayments ? 'font-medium text-debt-text' : 'text-muted'}
           href={`/events/${eventId}/balances`}
         />
       </div>

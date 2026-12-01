@@ -32,6 +32,7 @@ export default async function FinancesPage({
   const payers = computePayers(data, dir);
   const flows = computeFlows(data, level, dir);
   const balances = computeBalances(data, { sharedCouples: true }, dir);
+  const openRepayments = balances.lines.filter((l) => l.remainingCents > 0).length;
   const maxPayer = Math.max(1, ...payers.map((p) => p.totalCents));
   const maxCell = Math.max(1, ...flows.cells.values());
   const overs = [...stats.values()].filter((s) => s.overReceiveCents > 0 || s.overSpendCents > 0);
@@ -85,18 +86,15 @@ export default async function FinancesPage({
         />
       </div>
 
-      {balances.simplified.length > 0 ? (
+      {balances.owed.length > 0 ? (
         <Link
           href={`/events/${eventId}/balances`}
           className="mt-3.5 flex flex-wrap items-center gap-x-3.5 gap-y-1 rounded-[10px] border border-[#F3D9BC] bg-[#FDF3E8] px-4 py-3.5"
         >
           <Icon name="scale" size={18} className="text-debt-text" />
           <span className="font-semibold">
-            {balances.pairwise.length} remboursement{balances.pairwise.length > 1 ? 's' : ''} en attente · {formatEUR(balances.outstandingCents)}
+            {openRepayments} participation{openRepayments > 1 ? 's' : ''} à rembourser · {formatEUR(balances.owedCents)}
           </span>
-          {balances.simplifiedCents < balances.outstandingCents ? (
-            <span className="text-[13px] text-[#5F5E5B]">{formatEUR(balances.simplifiedCents)} en simplifiant</span>
-          ) : null}
           <span className="ml-auto text-[13px] font-semibold text-debt-text">Gérer les balances →</span>
         </Link>
       ) : null}

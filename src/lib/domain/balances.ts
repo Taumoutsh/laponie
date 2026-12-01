@@ -45,6 +45,11 @@ export interface BalanceResult {
   simplifiedCents: number;
   /** Part d'avance non couverte par des participations (le payeur l'assume). */
   uncovered: { giftId: string; cents: number }[];
+  /** Ce qui reste dû, débiteur → créancier, somme des participations non remboursées (sans compensation). */
+  owed: Transfer[];
+  owedCents: number;
+  /** Remboursements qui ne correspondent à aucune dette restante (mauvais destinataire, trop-perçu). */
+  unmatched: Transfer[];
 }
 
 export function accountOfPerson(dir: Directory, personId: string, opts: BalanceOptions): AccountKey {
@@ -179,6 +184,20 @@ export function computeBalances(data: EventData, opts: BalanceOptions, dir = new
     repaidByPair.set(pair, available - used);
   }
 
+  // Ce qui reste dû par participation, regroupé débiteur → créancier, sans compensation
+  const owedMap = new Map<string, number>();
+  for (const line of lines) if (line.remainingCents > 0) add(owedMap, line.debtor + '|' + line.creditor, line.remainingCents);
+  const toTransfers = (m: Map<string, number>) =>
+    [...m.entries()]
+      .filter(([, v]) => v > 0)
+      .map(([k, v]) => {
+        const [from, to] = k.split('|');
+        return { from, to, amountCents: v };
+      })
+      .sort((x, y) => y.amountCents - x.amountCents);
+  const owed = toTransfers(owedMap);
+  const unmatched = toTransfers(repaidByPair);
+
   // Dettes compte à compte, compensées dans les deux sens
   const pairwise: Transfer[] = [];
   const seen = new Set<string>();
@@ -209,6 +228,9 @@ export function computeBalances(data: EventData, opts: BalanceOptions, dir = new
     outstandingCents: sum(pairwise.map((t) => t.amountCents)),
     simplifiedCents: sum(simplified.map((t) => t.amountCents)),
     uncovered,
+    owed,
+    owedCents: sum(owed.map((t) => t.amountCents)),
+    unmatched,
   };
 }
 
