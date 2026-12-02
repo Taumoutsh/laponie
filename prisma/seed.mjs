@@ -1,5 +1,6 @@
 // Données de démonstration (reprises des maquettes).
-// Usage : npm run db:seed   (ou, dans Docker : docker compose exec app npm run db:seed)
+// Usage : npm run db:seed   (ou, dans Docker : docker compose exec app node prisma/seed.mjs ;
+// l'image n'a pas npm)
 // Ne fait rien si le carnet contient déjà des personnes.
 import pkg from '@prisma/client';
 

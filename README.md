@@ -45,7 +45,7 @@ Application web utilisable sur téléphone et ordinateur, installable comme une 
 4. (Optionnel) Charger des données de démonstration dans une base vide :
 
    ```bash
-   docker compose exec app npm run db:seed
+   docker compose exec app node prisma/seed.mjs
    ```
 
 ### Base d'essai (vérifier tous les affichages)
@@ -70,7 +70,7 @@ Il contient 14 personnes, 4 familles, 3 couples (50/50, 60/40, comptes séparés
 | **Les 90 ans de Jeanne** | participants sans aucun cadeau (états vides) |
 | **Anniversaire de Léa** | événement sans participant |
 
-`npm run db:seed` charge plutôt une petite démo, uniquement si la base est vide.
+`node prisma/seed.mjs` (`npm run db:seed` hors Docker) charge plutôt une petite démo, uniquement si la base est vide.
 
 ### Sauvegardes
 
