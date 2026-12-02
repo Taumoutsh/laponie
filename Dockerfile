@@ -27,6 +27,10 @@ ENV NODE_ENV=production \
     PORT=6104 \
     HOSTNAME=0.0.0.0
 
+# npm, npx, corepack et yarn ne servent pas à l'exécution : ils embarquent leurs propres
+# dépendances (cross-spawn 7.0.6, CVE-2026-137199…) que les scanners d'images signalent.
+RUN rm -rf /usr/local/lib/node_modules /opt/yarn-* \
+    /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg
 RUN addgroup -S laponie && adduser -S laponie -G laponie
 COPY --from=builder --chown=laponie:laponie /app/package.json ./package.json
 COPY --from=builder --chown=laponie:laponie /app/node_modules ./node_modules
