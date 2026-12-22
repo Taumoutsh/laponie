@@ -23,7 +23,9 @@ services:
       - npm
 
   db:
-    image: postgres:18-alpine
+    # postgres:18-alpine avec ses correctifs de sécurité (voir db/Dockerfile).
+    build: ./db
+    image: laponie-db:18
     container_name: laponie-db
     restart: unless-stopped
     environment:
@@ -44,7 +46,9 @@ services:
 
   # Sauvegardes automatiques de la base, avec rotation (voir README).
   backup:
-    image: postgres:18-alpine
+    # Même image que la base, construite par le service « db ».
+    image: laponie-db:18
+    pull_policy: never
     container_name: laponie-backup
     restart: unless-stopped
     entrypoint: ["sh", "/scripts/backup.sh", "loop"]
