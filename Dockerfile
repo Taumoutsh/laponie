@@ -20,7 +20,8 @@ RUN npx prisma generate \
 
 # ---------- Exécution ----------
 FROM node:24-alpine AS runner
-RUN apk add --no-cache openssl libc6-compat
+# Correctifs de sécurité d'Alpine parus depuis la publication de l'image Node.
+RUN apk upgrade --no-cache && apk add --no-cache openssl libc6-compat
 WORKDIR /app
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \

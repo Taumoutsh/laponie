@@ -97,12 +97,20 @@ Les fichiers sont au format `pg_dump` personnalisé (compressé). Pensez à copi
 
 ## Sécurité des dépendances
 
-Dernière revue : novembre 2026.
+Dernière revue : décembre 2026.
 
 - **Next.js ≥ 15.5.29** : corrige les avis de sécurité de novembre 2026 (dont GHSA-pc58-hwjq-p385, GHSA-f3mh-rxg3-f5g2, GHSA-7qx7-33qx-rqx2) et embarque les correctifs React Server Components (CVE-2025-55182, CVE-2026-23864, CVE-2026-44907…). L'optimiseur d'images est désactivé (`images.unoptimized`), l'app n'en a pas besoin.
 - **React ≥ 19.2.8**, **Prisma ≥ 6.19.3** (dépendance `effect` corrigée).
-- **exceljs 4.4.0** n'est plus maintenu et fait l'objet de CVE publiées en 2026 sans correctif officiel (CVE-2026-78206 à 78209, CVE-2026-128338…). Elles concernent la **lecture** de fichiers, les notes de cellule, les images, les tableaux et le CSV : Laponie ne fait qu'**écrire** un classeur à partir de ses propres données, sans aucune de ces fonctions, et n'est donc pas exposée. Sa dépendance `uuid` est forcée en version corrigée (`overrides`, CVE-2026-41907).
-- Pour récupérer les correctifs des images Docker (Node, PostgreSQL) : `docker compose build --pull`.
+- **exceljs 4.4.0** n'est plus maintenu et fait l'objet de CVE publiées en 2026 sans correctif officiel (CVE-2026-78206 à 78209, CVE-2026-128338…). Elles concernent la **lecture** de fichiers, les notes de cellule, les images, les tableaux et le CSV : Laponie ne fait qu'**écrire** un classeur à partir de ses propres données, sans aucune de ces fonctions, et n'est donc pas exposée. Ses dépendances `uuid` (CVE-2026-41907) et `unzipper` (CVE-2026-59972) sont forcées en version corrigée (`overrides`).
+- **Autres dépendances indirectes forcées** (`overrides`) : `postcss` de Next.js, `effect` et `deepmerge-ts` de Prisma. À retirer quand Next.js et Prisma les auront mises à jour.
+- **PostgreSQL** : l'image `laponie-db:18` (`db/Dockerfile`) est l'image officielle `postgres:18-alpine` avec les correctifs d'Alpine, et `gosu` (compilé avec une ancienne version de Go) remplacé par `su-exec`.
+- Pour récupérer les correctifs des images Docker (Node, PostgreSQL) : `docker compose build --pull`. Si un correctif d'Alpine sort sans que l'image officielle change, ajouter `--no-cache`.
+
+### Rester en PostgreSQL 18
+
+Ne pas remplacer `18` par `19` dans `db/Dockerfile` : PostgreSQL 19 ne lit pas les données de la version 18 et la base ne démarre plus. Ce changement n'apporterait rien pour la sécurité : fin décembre 2026, les images officielles 18 et 19 ont exactement les mêmes failles, et la version 18 est maintenue jusqu'en novembre 2030.
+
+Le jour où ce sera utile, il faudra faire une sauvegarde, démarrer la version 19 sur un **nouveau** volume, puis y restaurer la sauvegarde.
 
 ## Développement local
 
